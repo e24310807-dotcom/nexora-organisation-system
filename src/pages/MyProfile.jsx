@@ -1,0 +1,29 @@
+import { useEffect, useState } from 'react'
+import { api } from '../lib/api'
+import { useAuth } from '../auth/useAuth'
+import { Link } from 'react-router-dom'
+
+export default function MyProfile() {
+  const { setUser } = useAuth()
+  const [profileUser, setProfileUser] = useState(null)
+  const [form, setForm] = useState({ name: '', role: '', department: '', phone: '', location: '' })
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [activeTab, setActiveTab] = useState('Overview')
+  const [editing, setEditing] = useState(false)
+  useEffect(() => { api('/profile').then(({ user, employee }) => { setProfileUser({ ...user, employee }); setForm({ name: user.name, role: employee?.role || '', department: employee?.department || '', phone: employee?.phone || '', location: employee?.location || '' }) }).catch((error) => setMessage(error.message)).finally(() => setLoading(false)) }, [])
+  const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+  const submit = async (event) => {
+    event.preventDefault(); setMessage('')
+    try { const result = await api('/profile', { method: 'PATCH', body: form }); setForm((current) => ({ ...current, ...result.employee })); setProfileUser((current) => ({ ...current, name: form.name, employee: result.employee })); setUser({ ...JSON.parse(localStorage.getItem('nexora.auth.user') || '{}'), name: form.name }); setMessage('Profile saved successfully.'); setEditing(false) }
+    catch (error) { setMessage(error.message) }
+  }
+  const initials = (profileUser?.name || 'U').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+  if (loading) return <section className="simple-page"><h1>My Profile</h1><p>Loading your profile…</p></section>
+  return <section className="simple-page my-profile-page">
+    <header className="reference-page-header"><div><h1>My Profile</h1><p>Your information, workplace details and account preferences.</p></div><button className="add-employee" type="button" onClick={() => setEditing((value) => !value)}>{editing ? 'Cancel editing' : 'Edit Profile'}</button></header>
+    <section className="profile-hero"><div className="profile-hero-avatar">{initials}</div><div className="profile-hero-copy"><h2>{profileUser?.name}</h2><p>{form.role || profileUser?.role} {form.department && `· ${form.department}`}</p><div><span className="profile-tag active">Active employee</span><span className="profile-tag">{profileUser?.role || 'Member'}</span></div></div><div className="profile-hero-date"><span>Work email</span><strong>{profileUser?.email}</strong><small>{form.location || 'Location not set'}</small></div></section>
+    <nav className="profile-tabs" aria-label="Profile sections">{['Overview','Documents','Activity'].map((tab) => <button key={tab} type="button" className={activeTab === tab ? 'is-active' : ''} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav>
+    {activeTab === 'Overview' ? <div className="profile-content-grid"><div className="profile-main-column"><form className="profile-form reference-profile-form" onSubmit={submit}><div className="profile-section-heading"><div><h2>Personal information</h2><p>Contact details used across your Nexora workspace.</p></div>{editing ? <button className="text-action" type="submit">Save information</button> : <button className="text-action" type="button" onClick={() => setEditing(true)}>Edit information</button>}</div>{Object.entries({ name: 'Full name', role: 'Job title', department: 'Department', phone: 'Phone number', location: 'Office location' }).map(([name,label]) => <label key={name}>{label}<input name={name} value={form[name] || ''} onChange={update} required={name === 'name'} disabled={!editing}/></label>)}<p className="profile-form-note">Your account email is managed by your organization.</p>{message && <p role="status" className="profile-save-message">{message}</p>}</form><section className="profile-detail-panel"><div className="profile-section-heading"><div><h2>Employment details</h2><p>Your role and place in the organization.</p></div></div><div className="profile-facts"><div><span>Job title</span><strong>{form.role || 'Not set'}</strong></div><div><span>Department</span><strong>{form.department || 'Not assigned'}</strong></div><div><span>Employee ID</span><strong>{profileUser?.employee?.id || '—'}</strong></div><div><span>Account role</span><strong>{profileUser?.role || 'Member'}</strong></div><div><span>Phone</span><strong>{form.phone || 'Not set'}</strong></div><div><span>Location</span><strong>{form.location || 'Not set'}</strong></div></div>{form.department && <Link to="/departments" className="profile-department-link">View department →</Link>}</section></div><aside className="profile-aside"><section className="profile-detail-panel"><h2>Account &amp; security</h2><p>Account access is managed by your organization.</p><div className="profile-account-row"><span>Account email</span><strong>{profileUser?.email}</strong></div><div className="profile-account-row"><span>Workspace role</span><strong>{profileUser?.role}</strong></div><div className="profile-account-row"><span>Sign-in security</span><strong>Managed by your account</strong></div><button className="record-cancel" type="button" onClick={() => setMessage('Contact an administrator to change account security settings.')}>Account help</button></section><section className="profile-detail-panel"><h2>My notifications</h2><p>Manage organization updates in Settings.</p><Link to="/settings" className="profile-department-link">Open settings →</Link></section></aside></div> : <section className="profile-detail-panel profile-tab-empty"><h2>{activeTab}</h2><p>{activeTab === 'Documents' ? 'No profile documents are available yet.' : 'No recent profile activity to show.'}</p></section>}
+  </section>
+}
